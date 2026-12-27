@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>NIGHTSHIFT // Rush</title>
+  <style>
+    :*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#06080d;color:#fff;font-family:Impact,'Arial Black',sans-serif;touch-action:none}canvas{display:block;width:100%;height:100%}
+    .hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;left:24px;right:24px;top:20px;display:flex;justify-content:space-between;align-items:flex-start}.brand{font-size:18px;letter-spacing:5px;color:#e8f0ff;text-shadow:0 2px 12px #000}.brand b{color:#ffb000}.race{min-width:180px;text-align:right}.race small{display:block;color:#9ba9b8;font:700 11px Arial;letter-spacing:2px}.race strong{font-size:28px;font-style:italic}.speed{position:absolute;left:24px;bottom:26px}.speed strong{font-size:62px;line-height:.8;font-style:italic;text-shadow:0 4px 18px #000}.speed span{font:900 12px Arial;color:#ffb000}.nitro{position:absolute;right:24px;bottom:34px;width:170px;text-align:right}.nitro span{font:900 11px Arial;letter-spacing:3px}.bar{height:8px;margin-top:7px;background:#242936;transform:skewX(-20deg);overflow:hidden}.fill{height:100%;width:100%;background:linear-gradient(90deg,#ff2d55,#ffb000,#fff);box-shadow:0 0 15px #ff9d00}
+    .position{position:absolute;right:24px;top:100px;text-align:right}.position strong{font-size:44px;font-style:italic}.position span{font:900 12px Arial;color:#ffb000}
+    .touch{position:absolute;inset:auto 0 18px 0;display:none;justify-content:space-between;padding:0 18px}.touch button{pointer-events:auto;width:68px;height:68px;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(8,12,20,.56);color:white;font:bold 24px Arial;backdrop-filter:blur(4px)}.touch button:active{background:#ff6500}.leftcluster,.rightcluster{display:flex;gap:10px}.touch .gas{border-color:#ff9d00}.touch .nitro-btn{border-color:#ff315f}
+    .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(7,10,18,.3),rgba(3,5,10,.88));pointer-events:auto}.card{text-align:center;transform:skewY(-2deg)}.card h1{margin:0;font-size:clamp(48px,9vw,112px);line-height:.82;letter-spacing:-3px;font-style:italic;text-shadow:6px 7px 0 #b90e35}.card h1 span{display:block;color:#ffb000;font-size:.5em;letter-spacing:12px}.card p{font:700 13px Arial;letter-spacing:4px;color:#bdc7d4}.card button{margin-top:18px;border:0;padding:15px 34px;background:#ffb000;color:#111;font:900 14px Arial;letter-spacing:2px;transform:skewX(-8deg);cursor:pointer}.hidden{display:none}
+    @media(pointer:coarse){.touch{display:flex}.speed{bottom:106px}.nitro{bottom:114px}.position{top:74px}.top{top:12px}.brand{font-size:13px}}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud">
+  <div class="top"><div class="brand">NIGHTSHIFT <b>// RUSH</b></div><div class="race"><small>TIME</small><strong id="time">00:00.00</strong></div></div>
+  <div class="position"><strong id="place">1/6</strong><br><span>POSITION</span></div>
+  <div class="speed"><strong id="speed">000</strong><br><span>KM/H</span></div>
+  <div class="nitro"><span>N₂O BOOST</span><div class="bar"><div class="fill" id="nitrobar"></div></div></div>
+  <div class="touch"><div class="leftcluster"><button id="left">◀</button><button id="right">▶</button></div><div class="rightcluster"><button id="brake">▼</button><button class="gas" id="gas">▲</button><button class="nitro-btn" id="boost">N₂</button></div></div>
+  <div class="overlay" id="overlay"><div class="card"><h1 id="title">NIGHT<span>RUSH</span></h1><p id="subtitle">STREET CIRCUIT · 3 LAPS · NO RULES</p><button id="start">START ENGINE</button></div></div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,keys={},game='menu',time=0,last=0,shake=0;
+const state={speed:0,x:0,boost:100,lap:1,distance:0,position:1};
+let traffic=[],stars=[];const road={lanes:4,width:.72};
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);stars=Array.from({length:150},()=>({x:Math.random()*W,y:Math.random()*H,z:Math.random()}));}addEventListener('resize',resize);resize();
+function reset(){state.speed=0;state.x=0;state.boost=100;state.lap=1;state.distance=0;state.position=1;time=0;traffic=[];for(let i=0;i<12;i++)traffic.push({lane:(i%4)-1.5,z:220+i*280,color:['#dce4ef','#ff315f','#11b7c5','#ffb000'][i%4],speed:50+Math.random()*100});game='race';document.getElementById('overlay').classList.add('hidden');}
+function bind(id,key){let e=document.getElementById(id);e.addEventListener('pointerdown',ev=>{ev.prevent.prevent?ev.prevent():ev.preventDefault();keys[key]=true});e.addEventListener('pointerup',()=>keys[key]=false);e.addEventListener('pointercancel',()=>keys[key]=false)}
+bind('left','ArrowLeft');bind('right','ArrowRight');bind('gas','ArrowUp');bind('brake','ArrowDown');bind('boost','n');
+document.getElementById('start').onclick=reset;addEventListener('keydown',e=>{keys[e.key]=true;if(e.key==='Enter'&&game!=='race')reset()});addEventListener('keyup',e=>keys[e.key]=false);
+function project(z,lane){const q=Math.max(.02,1-z/1100),roadW=W*(.16+road.width*q*.62),cx=W/2+state.x*roadW*.34;return{x:cx+lane*(roadW/4),y:H*.9-(H*.58)*q,s:roadW/210,q};}
+function roadPoly(){ctx.beginPath();ctx.moveTo(W*.5-W*.06,H*.9);ctx.lineTo(W*.5-W*.42,H*.32);ctx.lineTo(W*.5+W*.42,H*.32);ctx.lineTo(W*.5+W*.06,H*.9);ctx.fillStyle='#171b22';ctx.fill();}
+function drawRoad(){let horizon=H*.32;ctx.fillStyle='#09101a';ctx.fillRect(0,0,W,H);ctx.fillStyle='#0b1a1a';for(let i=0;i<stars.length;i++){let s=stars[i];ctx.globalAlpha=.2+s.z*.5;ctx.fillRect(s.x,s.y,1+s.z*2,1+s.z*2)}ctx.globalAlpha=1;
+  ctx.fillStyle='#182d24';ctx.fillRect(0,horizon,W,H-horizon);ctx.fillStyle='#1d2526';ctx.fillRect(0,horizon,W,H-horizon);
+  roadPoly();
+  for(let i=0;i<18;i++){let z=((i*70+state.distance*.62)%1260)-100;if(z<30)continue;let p=project(z,0),p2=project(z+35,0);ctx.strokeStyle=i%2?'#e4e1cf':'#242932';ctx.lineWidth=7*p.q+1;ctx.beginPath();ctx.moveTo(W/2+(state.x*-W*.34)+ (W*(.06+p.q*.36))*-1,p.y);ctx.lineTo(W/2+(state.x*-W*.34)+(W*(.06+p2.q*.36))*-1,p2.y);ctx.stroke();}
+  // road shoulders and lane markings
+  for(let side of [-1,1]){ctx.strokeStyle='#c8d1d0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(W/2+side*W*.06,H*.9);ctx.lineTo(W/2+side*W*.42,horizon);ctx.stroke()}
+  ctx.setLineDash([30,34]);ctx.lineDashOffset=-state.distance*.75;ctx.strokeStyle='rgba(224,232,220,.75)';ctx.lineWidth=2;
+  for(let lane of [-1,0,1]){ctx.beginPath();ctx.moveTo(W/2+lane*W*.01,H*.9);ctx.lineTo(W/2+lane*W*.105,horizon);ctx.stroke()}ctx.setLineDash([]);
+}
+function drawCar(x,y,s,color,player=false){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='rgba(0,0,0,.55)';ctx.beginPath();ctx.ellipse(0,23,43,10,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-31,-4);ctx.lineTo(-24,-31);ctx.lineTo(-11,-43);ctx.lineTo(12,-43);ctx.lineTo(25,-31);ctx.lineTo(31,-4);ctx.lineTo(26,24);ctx.lineTo(-26,24);ctx.closePath();ctx.fill();ctx.fillStyle='#10151d';ctx.beginPath();ctx.moveTo(-18,-28);ctx.lineTo(-8,-38);ctx.lineTo(9,-38);ctx.lineTo(18,-28);ctx.lineTo(14,-16);ctx.lineTo(-14,-16);ctx.closePath();ctx.fill();ctx.fillStyle='#eaf7ff';ctx.fillRect(-23,-6,10,4);ctx.fillRect(13,-6,10,4);ctx.fillStyle='#8af3ff';ctx.fillRect(-19,19,11,3);ctx.fillRect(8,19,11,3);if(player){ctx.fillStyle='#ffb000';ctx.fillRect(-29,-1,4,20);ctx.fillRect(25,-1,4,20)}ctx.restore();}
+function update(dt){if(game!=='race')return;let up=keys.ArrowUp||keys.w||keys.W,down=keys.ArrowDown||keys.s||keys.S,left=keys.ArrowLeft||keys.a||keys.A,right=keys.ArrowRight||keys.d||keys.D,boost=keys.n||keys.Shift||keys[' '];
+  if(up)state.speed+=115*dt;else state.speed-=38*dt;if(down)state.speed-=190*dt;state.speed=Math.max(0,Math.min(boost&&state.boost>0?312:265,state.speed));if(boost&&state.boost>0&&state.speed>60){state.boost-=28*dt;state.speed=Math.min(312,state.speed+70*dt)}else state.boost=Math.min(100,state.boost+5*dt);
+  if(left)state.x-=dt*(1.05+state.speed/260);if(right)state.x+=dt*(1.05+state.speed/260);state.x=Math.max(-1.15,Math.min(1.15,state.x));state.distance+=state.speed*dt*.42;time+=dt;
+  for(let c of traffic){c.z-=state.speed*dt*.28;c.z+=c.speed*dt*.1;if(c.z<-80)c.z+=1300+Math.random()*800;if(c.z>1100)c.z-=1300;if(c.z<150&&c.z>55){let pp=project(c.z,c.lane*.65);let dx=Math.abs((W/2+state.x*W*.24)-pp.x);if(dx<W*.08&&state.speed>100){state.speed*=.73;shake=12;c.z+=150}}}
+  if(state.distance>9000*state.lap){state.lap++;if(state.lap>3){game='won';showEnd('RACE WON','YOU OWN THE NIGHT')}}
+  document.getElementById('speed').textContent=Math.round(state.speed).toString().padStart(3,'0');document.getElementById('time').textContent=formatTime(time);document.getElementById('nitrobar').style.width=state.boost+'%';document.getElementById('place').textContent=Math.min(6,1+Math.floor(state.lap/2))+'/6';
+}
+function formatTime(t){let m=Math.floor(t/60),s=Math.floor(t%60),cs=Math.floor((t%1)*100);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(cs).padStart(2,'0')}
+function showEnd(title,sub){let o=document.getElementById('overlay');o.classList.remove('hidden');document.getElementById('title').innerHTML=title.replace(' ','<span>')+' </span>';document.getElementById('subtitle').textContent=sub+' · '+formatTime(time);document.getElementById('start').textContent='RACE AGAIN'}
+function draw(){let sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;shake*=.88;ctx.save();ctx.translate(sx,sy);drawRoad();let cars=[...traffic].sort((a,b)=>b.z-a.z);for(let c of cars){if(c.z<20||c.z>1080)continue;let p=project(c.z,c.lane*.65);drawCar(p.x,p.y,Math.max(.12,p.q*.72),c.color)}let px=W/2+state.x*W*.24,py=H*.82;drawCar(px,py,Math.max(.55,Math.min(1.15,W/900)), '#df203e',true);ctx.restore();
+  if(game==='race'&&keys.n){ctx.fillStyle='rgba(255,145,0,.12)';ctx.fillRect(0,0,W,H)}
+}
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
